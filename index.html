@@ -127,7 +127,7 @@ $('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc2d2df, 150, 650);
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, 2000);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 2000);
 camera.position.set(0, 2.6, 8.2);
 
 const SUN_DIR = new THREE.Vector3(-0.5, 0.62, -0.62).normalize();
@@ -258,7 +258,7 @@ const ground = new THREE.Mesh(
   new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1 })
 );
 ground.geometry.rotateX(-Math.PI / 2);
-ground.position.set(0, -0.05, ROAD_CENTER_Z);
+ground.position.set(0, -0.15, ROAD_CENTER_Z);
 ground.receiveShadow = true;
 scene.add(ground);
 
@@ -348,13 +348,26 @@ const windowTex = canvasTexture(128, 256, (g, w, h) => {
     }
   }
 });
+const buildingMat = new THREE.MeshStandardMaterial({ map: windowTex, roughness: 0.6, metalness: 0.2 });
+const signTex = canvasTexture(512, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#1a5cb0';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(14, 14, w - 28, h - 28);
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 74px Arial';
+  ctx.fillText('APEX CITY', w / 2, 110);
+  ctx.font = 'bold 54px Arial';
+  ctx.fillText('EXIT 12', w / 2, 190);
+});
 const moversData = [
   { count: 8, span: 90 * 8, make: () => {
     const w = 8 + Math.random() * 10, h = 10 + Math.random() * 26, d = 8 + Math.random() * 10;
     const side = Math.random() > 0.5 ? 1 : -1;
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
-      new THREE.MeshStandardMaterial({ map: windowTex, roughness: 0.6, metalness: 0.2 }));
-    b.position.set(side * (32 + Math.random() * 45), h / 2 - 0.05, 0);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), buildingMat);
+    b.position.set(side * (32 + Math.random() * 45), h / 2 - 0.15, 0);
     b.castShadow = true;
     b.userData.size = { w, h, d, side };
     return b;
@@ -371,19 +384,6 @@ const moversData = [
     const beam = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.5, 0.3), poleMat);
     beam.position.set(0, 6.2, 0);
     g.add(beam);
-    const signTex = canvasTexture(512, 256, (ctx, w, h) => {
-      ctx.fillStyle = '#1a5cb0';
-      ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 10;
-      ctx.strokeRect(14, 14, w - 28, h - 28);
-      ctx.fillStyle = '#fff';
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 74px Arial';
-      ctx.fillText('APEX CITY', w / 2, 110);
-      ctx.font = 'bold 54px Arial';
-      ctx.fillText('EXIT 12', w / 2, 190);
-    });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.7),
       new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.5, side: THREE.DoubleSide }));
     sign.position.set(-2.5, 4.6, 0.2);
@@ -396,10 +396,7 @@ for (const md of moversData) {
     const obj = md.make();
     obj.position.z = -120 - i * md.span / md.count;
     addMover(obj, md.span, () => {
-      if (obj.userData.size) {
-        const { w, h, d, side } = obj.userData.size;
-        obj.position.x = side * (32 + Math.random() * 45);
-      }
+      if (obj.userData.size) obj.position.x = obj.userData.size.side * (32 + Math.random() * 45);
     });
   }
 }
@@ -634,6 +631,7 @@ window.addEventListener('keyup', e => {
 });
 
 const car = { x: 0, speed: 0, steer: 0, heading: 0, distance: 0 };
+const camBase = new THREE.Vector3(0, 2.6, 8.2);
 const MAX_SPEED = 88;
 let state = 'menu';
 let runTime = 0;
@@ -649,6 +647,7 @@ function resetCar() {
 function startGame() {
   initAudio();
   resetCar();
+  camBase.copy(camera.position);
   state = 'playing';
   ui.menu.classList.add('hidden');
   ui.pause.classList.add('hidden');
@@ -694,15 +693,16 @@ function stepPhysics(dt) {
   if (offroad) car.speed -= 7 * dt;
   car.speed = clamp(car.speed, 0, MAX_SPEED);
 
-  const maxSteer = 0.55 / (1 + car.speed * 0.045);
+  const maxSteer = Math.min(0.5, 24 / (car.speed * car.speed + 4));
   const target = steerInput * maxSteer;
   car.steer += (target - car.steer) * Math.min(1, (steerInput ? 5 : 7) * dt);
   if (!steerInput) car.heading *= Math.exp(-dt * 1.8);
-  car.heading = clamp(car.heading + (car.speed / 2.7) * Math.tan(car.steer) * dt, -0.55, 0.55);
+  const yawRate = (car.speed / 2.7) * Math.tan(car.steer);
+  car.heading = clamp(car.heading + yawRate * dt, -0.45, 0.45);
   car.x += Math.sin(car.heading) * car.speed * dt;
 
-  if (Math.abs(car.x) > 6.55) {
-    car.x = Math.sign(car.x) * 6.55;
+  if (Math.abs(car.x) > 6.0) {
+    car.x = Math.sign(car.x) * 6.0;
     car.speed -= 18 * dt;
     car.heading *= Math.pow(0.05, dt);
     shake = Math.max(shake, 0.12);
@@ -716,7 +716,7 @@ function stepPhysics(dt) {
   carGroup.position.x = car.x;
   carGroup.rotation.y = -car.heading;
   const accel = dt > 0 ? (car.speed - prev) / dt : 0;
-  bodyGroup.rotation.z = clamp(car.steer * car.speed * 0.004, -0.09, 0.09);
+  bodyGroup.rotation.z = clamp(car.speed * yawRate * 0.008, -0.09, 0.09);
   bodyGroup.rotation.x = clamp(accel * 0.004, -0.05, 0.05);
   bodyGroup.position.y = offroad ? Math.sin(runTime * 40) * 0.02 : 0;
   tailMat.emissiveIntensity = braking ? 3 : 1;
@@ -747,9 +747,11 @@ function stepPhysics(dt) {
   }
 
   const camGoalX = car.x * 0.9 - Math.sin(car.heading) * 2;
-  camera.position.x += (camGoalX - camera.position.x) * (1 - Math.exp(-dt * 3.5));
-  camera.position.y += (2.6 - camera.position.y) * (1 - Math.exp(-dt * 3.5));
-  camera.position.z += (8.2 - camera.position.z) * (1 - Math.exp(-dt * 3.5));
+  const camLerp = 1 - Math.exp(-dt * 3.5);
+  camBase.x += (camGoalX - camBase.x) * camLerp;
+  camBase.y += (2.6 - camBase.y) * camLerp;
+  camBase.z += (8.2 - camBase.z) * camLerp;
+  camera.position.copy(camBase);
   if (shake > 0.001) {
     camera.position.x += (Math.random() - 0.5) * shake;
     camera.position.y += (Math.random() - 0.5) * shake;
@@ -777,7 +779,7 @@ function stepPhysics(dt) {
   updateAudio(rpm, throttle, car.speed, true);
 }
 
-function updateMenuCamera(dt, t) {
+function updateMenuCamera(t) {
   const a = t * 0.15;
   camera.position.set(Math.sin(a) * 7, 2.2 + Math.sin(t * 0.3) * 0.3, Math.cos(a) * 7);
   camera.lookAt(0, 0.7, 0);
@@ -794,7 +796,7 @@ function frame() {
     stepPhysics(dt);
   } else if (state === 'menu') {
     menuT += dt;
-    updateMenuCamera(dt, menuT);
+    updateMenuCamera(menuT);
   } else {
     updateAudio(900, 0, 0, false);
   }
