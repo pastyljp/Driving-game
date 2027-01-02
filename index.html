@@ -48,7 +48,7 @@
   #controls .steer, #controls .pedals { position:absolute; bottom:max(22px, env(safe-area-inset-bottom)); display:flex; gap:14px; pointer-events:auto; }
   #controls .steer { left:max(18px, env(safe-area-inset-left)); }
   #controls .pedals { right:max(18px, env(safe-area-inset-right)); align-items:flex-end; }
-  #steerTrack { width:170px; height:58px; border-radius:29px; background:rgba(10,14,20,0.5); border:1px solid rgba(255,255,255,0.25); backdrop-filter:blur(6px); position:relative; }
+  #steerTrack { width:170px; height:58px; border-radius:29px; background:rgba(10,14,20,0.5); border:1px solid rgba(255,255,255,0.25); backdrop-filter:blur(6px); position:relative; touch-action:none; }
   #steerKnob { width:46px; height:46px; border-radius:50%; background:rgba(76,201,240,0.85); border:1px solid rgba(255,255,255,0.5); position:absolute; top:5px; left:50%; transform:translateX(-50%); }
   #gasBtn { width:92px; height:92px; border-radius:50%; font-size:17px; font-weight:700; letter-spacing:1px; color:#06210f; background:rgba(80,220,130,0.85); border:1px solid rgba(255,255,255,0.4); }
   #gasBtn.active { background:rgba(120,255,170,1); }
@@ -131,6 +131,7 @@ setTimeout(() => {
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -803,10 +804,18 @@ function setupFerrari(model) {
   placeOnTrack(player.group, car.s, car.d, car.phi, 0);
 }
 const ferrariReady = new Promise(resolve => {
-  new GLTFLoader().load('ferrari.glb', gltf => {
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/');
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.setDRACOLoader(dracoLoader);
+  gltfLoader.load('ferrari.glb', gltf => {
     setupFerrari(gltf.scene);
+    dracoLoader.dispose();
     resolve();
-  }, undefined, () => resolve());
+  }, undefined, () => {
+    dracoLoader.dispose();
+    resolve();
+  });
 });
 
 function placeOnTrack(obj, s, d, phi, extraRoll) {
@@ -906,6 +915,7 @@ function endSteer(e) {
 }
 steerTrack.addEventListener('pointerup', endSteer);
 steerTrack.addEventListener('pointercancel', endSteer);
+steerTrack.addEventListener('lostpointercapture', endSteer);
 steerTrack.addEventListener('contextmenu', e => e.preventDefault());
 function bindHold(el, key) {
   const on = e => {
@@ -926,6 +936,20 @@ function bindHold(el, key) {
 }
 bindHold($('gasBtn'), 'gas');
 bindHold($('brakeBtn'), 'brake');
+
+function clearInput() {
+  input.left = false;
+  input.right = false;
+  input.gas = false;
+  input.brake = false;
+  input.steer = 0;
+  input.steerKey = 0;
+  steerPointer = null;
+  updateKnob();
+  $('gasBtn').classList.remove('active');
+  $('brakeBtn').classList.remove('active');
+}
+window.addEventListener('blur', clearInput);
 
 const keyMap = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
@@ -1005,6 +1029,7 @@ function resetCar() {
 }
 function startGame() {
   initAudio();
+  clearInput();
   resetCar();
   camBase.copy(camera.position);
   $('pauseTitle').textContent = 'PAUSED';
@@ -1017,6 +1042,7 @@ function startGame() {
 }
 function setPaused(p) {
   if (p && state === 'playing') {
+    clearInput();
     state = 'paused';
     ui.pause.classList.remove('hidden');
   } else if (!p && state === 'paused') {
@@ -1064,6 +1090,7 @@ function completeLap() {
   }
 }
 function timeUp() {
+  clearInput();
   state = 'paused';
   $('pauseTitle').textContent = 'TIME UP';
   $('resumeBtn').classList.add('hidden');

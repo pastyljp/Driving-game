@@ -24,7 +24,7 @@ Serve this folder with any static file server and open `index.html`, for example
 python3 -m http.server 8000
 ```
 
-Then open `http://localhost:8000`. An internet connection is required for Three.js, fonts, HDRI skies and textures (jsdelivr and Poly Haven CDNs); `ferrari.glb` is served locally. A modern browser with import-map support is needed (Chrome 89+, Safari 16.4+).
+Then open `http://localhost:8000`. An internet connection is required for Three.js, the Draco decoder, fonts, HDRI skies and textures (jsdelivr and Poly Haven CDNs); `ferrari.glb` is served locally. A modern browser with import-map support is needed (Chrome 89+, Safari 16.4+).
 
 ## Controls
 
@@ -48,7 +48,9 @@ Best experienced in landscape with sound on.
 ## Verification
 
 - Module JavaScript passes `node --check`; all DOM ids referenced by the script are present
-- All CDN module URLs verified reachable (HTTP 200); `ferrari.glb` verified self-contained (no external references)
+- All CDN module and Draco decoder URLs verified reachable (HTTP 200)
+- Headless Chromium verified the Draco-compressed Ferrari loads with 51 meshes and four wheel rigs, and rendered both menu and gameplay without JavaScript errors
+- Browser interaction checks passed for analog steering and cancellation, focus/pause input resets, wheel animation, brake lights, checkpoint/lap bonuses, TIME UP and restart
 - Track layout analyzed numerically: no self-intersections, minimum corner radius 57 m, maximum grade 5%
 - Road ribbon geometry validated: all face normals point upward, no invalid indices
 - Handling simulated with an autopilot: full lap in 73.8 s, max lateral deviation 0.46 m, no rail contact; parameter sweep confirmed controllability
